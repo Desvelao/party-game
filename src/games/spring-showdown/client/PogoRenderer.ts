@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { ClientContext, RenderHost } from '../../../core/client/src/plugins/api';
 import { POGO_BOARD } from '../shared/geometry';
 import type { PogoItemKind, PogoPlayerState, PogoState } from '../shared/types';
+import { themeFor, type PogoTheme } from './theme';
 import { BOOTS_SOUNDS, MISSILE_SOUNDS, bootsSound, missileSounds, type MissilePos } from './sounds';
 
 const DX = [0, 1, 0, -1];
@@ -30,15 +31,18 @@ export class PogoRenderer {
     const now = performance.now();
 
     // ---- tiles
+    const th = themeFor(latest.variant);
+    g.fillStyle(th.backdrop, 0.55).fillRoundedRect(bx - 30, by - 30, POGO_BOARD.size + 60, POGO_BOARD.size + 60, 28);
     g.fillStyle(0x000000, 0.35).fillRoundedRect(bx - 6, by - 4, POGO_BOARD.size + 18, POGO_BOARD.size + 20, 14);
-    g.fillStyle(0x2c1b52, 1).fillRoundedRect(bx - 10, by - 10, POGO_BOARD.size + 20, POGO_BOARD.size + 20, 14);
+    g.fillStyle(th.frame, 1).fillRoundedRect(bx - 10, by - 10, POGO_BOARD.size + 20, POGO_BOARD.size + 20, 14);
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         const owner = latest.tiles[r * n + c];
         const x = bx + c * cell;
         const y = by + r * cell;
-        const base = (r + c) % 2 === 0 ? 0x3d2a73 : 0x4a3489;
+        const base = (r + c) % 2 === 0 ? th.tileA : th.tileB;
         g.fillStyle(base, 1).fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        if (owner < 0 && th.decor !== 'none' && (r + c) % 2 === 1) this.drawDecor(g, th, x, y, cell);
         if (owner >= 0 && latest.players[owner]) {
           const pl = latest.players[owner];
           const color = this.ctx.colorOf(pl.id);
@@ -106,6 +110,25 @@ export class PogoRenderer {
     for (const bm of latest.beams ?? []) this.drawBeam(g, bm, n, cell, bx, by, now);
 
     this.drawScores(host, latest);
+  }
+
+  /** a small mark on an empty square, so the variants read apart at a glance */
+  private drawDecor(g: Phaser.GameObjects.Graphics, th: PogoTheme, x: number, y: number, cell: number): void {
+    const cx = x + cell / 2;
+    const cy = y + cell / 2;
+    const u = cell * 0.12;
+    g.fillStyle(th.decorColor, 0.35).lineStyle(Math.max(2, u * 0.4), th.decorColor, 0.3);
+    switch (th.decor) {
+      case 'dots':
+        g.fillCircle(cx - u * 1.5, cy - u, u * 0.7).fillCircle(cx + u * 1.5, cy + u * 1.2, u * 0.7);
+        break;
+      case 'hazard':
+        g.lineBetween(x + u, y + cell - u, x + cell - u, y + u);
+        break;
+      case 'frost':
+        g.lineBetween(cx - u * 2, cy, cx + u * 2, cy).lineBetween(cx, cy - u * 2, cx, cy + u * 2);
+        break;
+    }
   }
 
   private drawBeam(g: RenderHost['g'], bm: NonNullable<PogoState['beams']>[number], n: number, cell: number, bx: number, by: number, now: number): void {

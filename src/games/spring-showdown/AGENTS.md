@@ -125,3 +125,6 @@ Checklist:
 ## Bot sync (2026-10-26)
 - Incidents: the server emits `stun` before the `tnt`/`boom`/`zap` that caused it, so `onEvents` records the whole batch before classifying (`tnt`, `blast` and `beam` were previously misread as missile/mushroom).
 - Fire: the beam is not used when it would stun a teammate more than a rival; a missile is not fired along a line where another player (ally included) stands nearer; the Spring Lock steal bonus is dropped when the victim's padlock is on.
+
+## Arena look
+- `client/theme.ts` gives each variant its own board colours, backdrop and a small mark on empty squares (`themeFor(state.variant)`, default = Spring Painter's purple). The bank crate stays purple everywhere because the guide texts say "purple ! crate". A new variant needs a `THEMES` entry. Client only: the bot is unaffected.
