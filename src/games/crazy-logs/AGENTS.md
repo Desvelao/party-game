@@ -13,7 +13,7 @@ Players hop across a river of spinning logs, from the start bank (y ≥ 840, res
 - **Teams:** `teams: true`, max 4 per team. No team logic: teammates shove each other and spin each other's logs.
 
 **Logs and spin** (`server/CrazyLogs.ts`):
-- `logCount` logs (4 to 8) lie across the river, evenly spread from y 760 to 260 (`logsLayout`), each `logSize` thick. Their surface moves along y.
+- `logCount` logs (4 to 8) lie across the river, evenly spread from y 760 to 260 (`logsLayout`), each `logSize` thick. Their surface moves along y. By default there are 4 logs of thickness 80, centres about 167 apart.
 - Standing on a log adds `offset × standTorque × dt` to its spin, where offset is −1 at the far edge and +1 at the near edge. Landing on it adds `offset × landImpulse`. Both feed themselves: the near half spins the log towards the start, the far half towards the far bank.
 - Spin is capped at `maxSpin` and fades at `spinFade`. `stability` scales both pushes.
 
@@ -22,7 +22,7 @@ Players hop across a river of spinning logs, from the start bank (y ≥ 840, res
 | control | effect |
 |---|---|
 | stick | walk at 190 px/s on the ground. On a log, y also drifts by the log's spin |
-| `a1` **held** | hop when ready: towards the stick (if longer than 0.3), else straight up. `hopDistance` (100) px in 0.3 s, then a 0.2 s cooldown. The landing point is fixed at take-off |
+| `a1` **held** | hop when ready: towards the stick (if longer than 0.3), else straight up. `hopDistance` (default 130) px in 0.3 s, then a 0.2 s cooldown. The landing point is fixed at take-off |
 | `a2` | unused |
 
 **Landing:** a landing within 16 px of a log or bank snaps onto it. Walking past a log end (x < 90 or x > 910) or off its edge is the water.
@@ -33,7 +33,7 @@ Players hop across a river of spinning logs, from the start bank (y ≥ 840, res
 
 ## Integration with the core
 
-- **Server entry** (`server/index.ts`): `createMinigame` builds `CrazyLogs(applyOptions(options), rng)`. `bot` is the greedy hopper of `server/bot.ts` (used by `npm run balance`; it assumes the default layout). `ai` is the bot.
+- **Server entry** (`server/index.ts`): `createMinigame` builds `CrazyLogs(applyOptions(options), rng)`. `bot` is the greedy hopper of `server/bot.ts` (used by `npm run balance`; it assumes the default `hopDistance`, imported from `server/config.ts`). `ai` is the bot.
 - **Snapshot** (`shared/types.ts`, kind `ext:crazy-logs`): rows (spin `v`, stripe phase, centre `y`), `half` (half thickness), jets (warning `w`, erupted `e`), players (`x`, `y`, facing, hop progress `h`, readiness `d`, score, falls, sinking `w`). It carries no velocities or hop target, and has no private state.
 - **Events:** `dash` (hop), `bank` (point), `splash` (in the water), `jet`.
 - **Catalog and i18n:** `game.json` holds the options, with the translations in `locales` (`es`, `fr`, `de`, `pt`, `it`); `tr()` in the client.
@@ -83,15 +83,19 @@ Incident causes (`incidents.ts`; one per fall) and their knobs:
 
 **Commands:**
 - Tests: `npx vitest run src/games/crazy-logs`.
-- A/B: `bot/sim.ts`. It takes `options` (try `logCount: 4`, `hopDistance: 70/130`, `stability: 0`, `jets: true`).
-- Ladders: `bot/scenarios/ladder-crazy-logs.json` (default options) and, one per option set the AI plays differently, `ladder-crazy-logs-jets.json`, `-long-hop.json` and `-few-logs.json`. The game has no variants (so no `bot/variants/`): these are options, which `crazy-logs.test.ts` also plays.
+- A/B: `bot/sim.ts`. It takes `options` (try `logCount: 6`, `hopDistance: 70/100`, `stability: 0`, `jets: true`).
+- Ladders: `bot/scenarios/ladder-crazy-logs.json` (default options) and, one per option set the AI plays differently, `ladder-crazy-logs-jets.json`, `-long-hop.json` and `-few-logs.json`. The game has no variants (so no `bot/variants/`): these are options, which `crazy-logs.test.ts` also plays. With the current defaults, `-few-logs` (4 logs) is the same setup as the default ladder, and `-long-hop` (hop 130) differs from it only by `stability: 0`.
 
 ## Considerations
 
-- **Measured** (4 bots, default options): crossings per round of about 15 / 12 / 10 / 6 from semigod down to easy; greedy 0 (it hops sideways into the water).
-- **Calibration:** the ladder reads 100% for every pair. A near-deterministic race lets any skill gap win every time, so judge levels by crossings per round instead.
+- **Measured** (`bot/sim.ts`, default options, seeds 1–30, 60 s rounds), crossings per round:
+  - one room of semigod, hard, normal, easy: about 18 / 16 / 11 / 6;
+  - one room of semigod, expert, hard, normal: about 19 / 19 / 16 / 12;
+  - four of the same level: semigod and expert 13, hard 15, normal 8, easy 5, so compare levels in mixed rooms;
+  - four greedy bots: 11 from the two middle seats, 0 from the two outer ones (it falls 15 and 38 times).
+- **Calibration** (offline ladder on the earlier 6-log defaults, not re-run since): the ladder reads 100% for every pair. A near-deterministic race lets any skill gap win every time, so judge levels by crossings per round instead.
 - **Known limits:**
-  - Other players landing on the bot's log (which change its spin) are not predicted. With 4 logs, alone the bots are fine; in a full room even hard falls often.
+  - Other players landing on the bot's log (which change its spin) are not predicted. In a full room (8 bots, default options) semigod does not fall but crosses only 1–3 times, and hard falls about 10 times a round.
   - Jets shift a hop in flight, which is not modelled.
 - **Input:** `a1` is held, not a press, and the server hops whenever it is down and the hop is ready. The bot holds it for one decision and then keeps it locked for 150 ms, so one press is one hop.
 - **Stick:** the vertical stick (`my`) must reach the server; the bots plugin's brain sends it.
@@ -100,9 +104,9 @@ Incident causes (`incidents.ts`; one per fall) and their knobs:
 
 | server code | bot code that depends on it |
 |---|---|
-| hop (distance option, time, cooldown, landing assist, direction from the stick) | `bot/world.ts` (hop learning), `policy/hopper.ts` (aiming, `inAir`), `physics.ts` imports |
+| hop (distance option, time, cooldown, landing assist, direction from the stick) | `bot/world.ts` (hop learning), `policy/hopper.ts` (aiming, `inAir`), `physics.ts` imports, `server/bot.ts` (greedy) |
 | spin rules (`landImpulse`, `standTorque`, `stability` in `server/config.ts`) | `world.ts` (impulse learning), `policy/hopper.ts` (landing offset), `DEFAULT_LAND_IMPULSE` |
-| ground and edges (`groundAt`, banks, log ends, `logsLayout`) | `physics.ts` `groundAt`, the lane limits in `policy/hopper.ts` |
+| ground and edges (`groundAt`, banks, log ends, `logsLayout`) | `physics.ts` `groundAt`, the lane limits in `policy/hopper.ts`, `server/bot.ts` (greedy) |
 | walking (speed, drift on a log) | `policy/hopper.ts` walking |
 | jets | `policy/hopper.ts` (`pickSide`, the walk-away), `incidents.ts` |
 | snapshot fields | `world.ts` |
