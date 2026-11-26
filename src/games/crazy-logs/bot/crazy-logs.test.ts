@@ -45,7 +45,7 @@ describe('hopper', () => {
   it('lands where the hop cancels a spinning log', () => {
     const spun = rows.map((r, i) => (i === 1 ? { ...r, v: 60 } : r));
     const s = snap({ x: 500, y: 740 }, { rows: spun });
-    const w = view(s);
+    const w = { ...view(s), hop: 100 }; // the test's rows are 100 apart
     const d = new HopperPolicy(P, () => 0.5).decide(w, { me: s.players[0], ground: w.ground, readyMs: 1000 }, 0);
     expect(d.hop).toBe(true);
     // spin +60 (towards the start bank) is cancelled by landing on the far half (negative offset)
@@ -56,7 +56,7 @@ describe('hopper', () => {
 
   it('walks up the bank until the first log is in reach', () => {
     const s = snap({});
-    const w = view(s);
+    const w = { ...view(s), hop: 100 };
     const d = new HopperPolicy(P, () => 0.5).decide(w, { me: s.players[0], ground: w.ground, readyMs: 1000 }, 0);
     expect(d.hop).toBe(false);
     expect(d.my).toBeLessThan(0);
@@ -103,7 +103,7 @@ describe('levels', () => {
 
 describe('headless rounds', () => {
   it('stronger levels cross more often, cheaply', () => {
-    const r = playRound('crazy-logs', [{ level: 'semigod' }, { level: 'normal' }, { level: 'easy' }], { options: { timeLimit: 40 }, seed: 2, clock: () => performance.now() });
+    const r = playRound('crazy-logs', [{ level: 'semigod' }, { level: 'normal' }, { level: 'easy' }], { options: { timeLimit: 40, logCount: 6 }, seed: 2, clock: () => performance.now() });
     const score = r.metrics.map((m) => m.crossings);
     expect(score[0]).toBeGreaterThanOrEqual(score[1]);
     expect(score[1]).toBeGreaterThan(score[2]);
@@ -112,7 +112,7 @@ describe('headless rounds', () => {
   });
 
   it('plays with jets, few logs and long hops', () => {
-    const sets: Record<string, number | boolean>[] = [{ jets: true, jetInterval: 3 }, { logCount: 4 }, { hopDistance: 130, stability: 0 }];
+    const sets: Record<string, number | boolean>[] = [{ jets: true, jetInterval: 3, logCount: 6 }, { logCount: 4, hopDistance: 130 }, { hopDistance: 130, stability: 0, logCount: 6 }];
     for (const options of sets) {
       const r = playRound('crazy-logs', [{ level: 'hard' }, { level: 'easy' }], { options: { timeLimit: 30, ...options }, seed: 4 });
       expect(r.metrics[0].crossings).toBeGreaterThan(0);

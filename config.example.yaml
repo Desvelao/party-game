@@ -560,13 +560,13 @@ games:                        # defaults of the options a host can change per ga
     #   spinFade: 0.7              # Spin fade: 0.2–2, step 0.1
     #   respawnTime: 1.2           # Fall penalty: 0–5, step 0.2, s
     #   respawnVariance: 0         # Fall penalty variance: 0–2, step 0.2, s
-    #   logCount: 6                # Number of logs: 4–8, step 1
-    #   logSize: 64                # Log size: 40–90, step 10
+    #   logCount: 4                # Number of logs: 4–8, step 1
+    #   logSize: 80                # Log size: 40–90, step 10
     #   jets: false                # Water jets: true | false
     #   jetForce: 300              # Jet force: 100–600, step 50
     #   jetInterval: 8             # Jet interval: 3–20, step 1, s
     #   jetVariance: 3             # Jet variance: 0–10, step 1, s
-    #   hopDistance: 100           # Hop distance: 70–130, step 10
+    #   hopDistance: 130           # Hop distance: 70–130, step 10
     #   roundsToWin: 3             # Rounds to win: 1–10, step 1
 
     # Rumble Cards (every variant)

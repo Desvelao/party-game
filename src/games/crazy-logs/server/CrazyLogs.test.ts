@@ -19,7 +19,7 @@ function autopilot(g: CrazyLogs, id: string): void {
   if (s.w > 0 || s.h > 0) return g.handleInput(id, IDLE);
   if (s.y >= LOGS_START_Y) return g.handleInput(id, s.y <= LOGS_START_Y + 14 ? UP : WALK_UP);
   let off = Infinity;
-  for (let i = 0; i < 6; i++) if (Math.abs(s.y - logRowY(i)) < Math.abs(off)) off = s.y - logRowY(i);
+  for (const row of g.getState().rows) if (Math.abs(s.y - row.y) < Math.abs(off)) off = s.y - row.y;
   if (Math.abs(off) < 8) g.handleInput(id, UP);
   else g.handleInput(id, { mx: 0, my: off > 0 ? -1 : 1, a1: false, a2: false });
 }
@@ -31,7 +31,7 @@ describe('CrazyLogs', () => {
     const s = g.getState();
     expect(s.kind).toBe('ext:crazy-logs');
     expect(s.limit).toBe(60);
-    expect(s.rows).toHaveLength(6);
+    expect(s.rows).toHaveLength(4);
     expect(s.rows.every((r) => r.v === 0 && r.ph === 0)).toBe(true);
     for (const p of s.players) {
       expect(p.y).toBeGreaterThan(LOGS_START_Y);
@@ -65,7 +65,7 @@ describe('CrazyLogs', () => {
   });
 
   it('standing on the near half spins the log back, on the far half towards the far bank', () => {
-    const near = new CrazyLogs();
+    const near = new CrazyLogs(applyOptions({ hopDistance: 100, logCount: 6 }));
     near.init(players(2));
     near.handleInput('p0', UP); // from y = 875 the hop lands at 775, the near half of the first log
     step(near, 0.05);
@@ -76,7 +76,7 @@ describe('CrazyLogs', () => {
     expect(near.getState().rows[0].v).toBeGreaterThan(v0); // keeps pushing while the player stands there
     expect(v0).toBeGreaterThan(30);
 
-    const far = new CrazyLogs();
+    const far = new CrazyLogs(applyOptions({ hopDistance: 100, logCount: 6 }));
     far.init(players(2));
     far.handleInput('p0', WALK_UP);
     step(far, 1); // to the very edge of the bank
@@ -88,7 +88,7 @@ describe('CrazyLogs', () => {
   });
 
   it('walking across the middle reverses a slow spin', () => {
-    const g = new CrazyLogs();
+    const g = new CrazyLogs(applyOptions({ hopDistance: 100, logCount: 6 }));
     g.init(players(2));
     g.handleInput('p0', WALK_UP);
     step(g, 4 / 60); // a few px up the bank, so the hop lands almost on the log's axis
@@ -140,7 +140,7 @@ describe('CrazyLogs', () => {
   });
 
   it('a crossing is a point and sends the player back to the start to go again', () => {
-    const g = new CrazyLogs();
+    const g = new CrazyLogs(applyOptions({ logCount: 6 }));
     g.init(players(2));
     for (let i = 0; i < 60 * 45 && state(g).score === 0; i++) {
       autopilot(g, 'p0');
@@ -154,7 +154,7 @@ describe('CrazyLogs', () => {
   });
 
   it('the round lasts the time limit and ranks by points, then fewer falls', () => {
-    const g = new CrazyLogs();
+    const g = new CrazyLogs(applyOptions({ logCount: 6 }));
     g.init(players(3));
     let t = 0;
     for (; t < 60 * 80 && !g.isFinished(); t++) {
@@ -184,7 +184,7 @@ describe('CrazyLogs', () => {
   });
 
   it('a disconnect does not end the round; leavers place below the connected, later leavers higher', () => {
-    const g = new CrazyLogs();
+    const g = new CrazyLogs(applyOptions({ logCount: 6 }));
     g.init(players(2));
     for (let i = 0; i < 60 * 45 && state(g).score === 0; i++) {
       autopilot(g, 'p0');
@@ -237,13 +237,13 @@ describe('CrazyLogs', () => {
     });
 
     it('stability 100 keeps the logs still; 0 makes them react more than the default', () => {
-      const still = make({ stability: 100 });
+      const still = make({ stability: 100, hopDistance: 100 });
       rideNearHalf(still);
       expect(still.getState().rows.every((r) => r.v === 0)).toBe(true);
       expect(state(still).y).toBeCloseTo(775, 0); // 875 - 100: stays where the hop landed
 
-      const normal = make({});
-      const twitchy = make({ stability: 0 });
+      const normal = make({ hopDistance: 100 });
+      const twitchy = make({ stability: 0, hopDistance: 100 });
       rideNearHalf(normal);
       rideNearHalf(twitchy);
       expect(Math.abs(twitchy.getState().rows[0].v)).toBeGreaterThan(Math.abs(normal.getState().rows[0].v));
@@ -277,11 +277,11 @@ describe('CrazyLogs', () => {
       expect(state(far).y).toBeLessThan(state(short).y);
     });
 
-    it('the default layout is 6 logs of half-thickness 32 centred where logRowY says', () => {
+    it('the default layout is 4 logs of half-thickness 40; 6 logs sit where logRowY says', () => {
       const st = make({}).getState();
-      expect(st.rows).toHaveLength(6);
-      expect(st.half).toBe(32);
-      st.rows.forEach((r, i) => expect(r.y).toBeCloseTo(logRowY(i), 1));
+      expect(st.rows).toHaveLength(4);
+      expect(st.half).toBe(40);
+      make({ logCount: 6 }).getState().rows.forEach((r, i) => expect(r.y).toBeCloseTo(logRowY(i), 1));
     });
 
     it('logCount sets the number of logs, evenly spread and never overlapping', () => {
@@ -372,10 +372,10 @@ describe('CrazyLogs', () => {
 
       it('shove nearby players away, harder with more force, and leave far ones alone', () => {
         const moved = (force: number) => {
-          // rng 0.5 -> jet on the middle log row (index 3 of 6), x in the middle of the log
+          // rng 0.5 -> jet on the middle log row (index 2 of 4), x in the middle of the log
           const g = jetsOn({ jetForce: force, jetInterval: 3, jetVariance: 0 }, () => 0.5);
           const j0 = g.getState();
-          expect(j0.rows).toHaveLength(6);
+          expect(j0.rows).toHaveLength(4);
           step(g, 3.05);
           const jet = g.getState().jets[0];
           expect(jet).toBeDefined();
